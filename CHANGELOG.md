@@ -3,6 +3,15 @@
 The Debian changelog (`debian/changelog`) is the authoritative history; this is
 the readable summary.
 
+## 1.8.2
+- Fixed on Proxmox VE 9.3: the API, GUI panel and cluster-wide operations
+  failed because Proxmox VE now uses `/nodes/{node}/san` for its own SAN view
+  (#30). The pve-fcsan API moved to **`/nodes/{node}/fcsan`** on every Proxmox
+  VE version. Upgrade all nodes together, reload the browser with Ctrl+F5 and
+  update scripts that call the old path.
+- `pvesan-integrate status` and `apply` now check that the API is really
+  registered, and fail with the reason if it is not.
+
 ## 1.8.1
 - Releases now come with a `SHA256SUMS` file and a signed build-provenance
   attestation, so you can check a `.deb` came from this repository's CI

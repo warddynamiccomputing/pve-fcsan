@@ -165,7 +165,7 @@ Server Solutions; check `pvesan-integrate status` after upgrades.
 | --- | --- |
 | `src/PVE/Storage/Custom/FCSANPlugin.pm` | storage type `fcsan` |
 | `src/PVE/Storage/Custom/FCSANVolPlugin.pm` | storage type `fcsanvol` (one array volume per disk) |
-| `src/PVE/API2/SAN.pm` | REST API `/nodes/{node}/san` |
+| `src/PVE/API2/SAN.pm` | REST API `/nodes/{node}/fcsan` |
 | `src/PVE/CLI/pvesan.pm`, `bin/pvesan` | CLI |
 | `src/PVE/SAN/*.pm` | discovery, multipath, LVM, cluster config, node ops, orchestration, provisioning |
 | `src/PVE/SAN/Array/*.pm` | array drivers (shared base + one per platform) |

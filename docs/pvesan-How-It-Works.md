@@ -1,6 +1,6 @@
 # pve-fcsan: How It Works
 
-Version 1.8.1
+Version 1.8.2
 
 ## Goals and the stack mapping
 
@@ -57,9 +57,9 @@ flowchart TB
 | Component | File | Integration point |
 | --- | --- | --- |
 | Storage type `fcsan` | `PVE/Storage/Custom/FCSANPlugin.pm` | Proxmox VE loads every module in `Storage/Custom`. It subclasses `LVMPlugin` and overrides `activate_storage`, `free_image` (opt-in discard), `options` and `properties` |
-| REST API | `PVE/API2/SAN.pm` | Registered as `/nodes/{node}/san` by one marked line in `PVE/API2/Nodes.pm` |
+| REST API | `PVE/API2/SAN.pm` | Registered as `/nodes/{node}/fcsan` by one marked line in `PVE/API2/Nodes.pm` |
 | CLI | `PVE/CLI/pvesan.pm`, `/usr/sbin/pvesan` | `PVE::CLIHandler` maps each command onto an API method |
-| GUI | `/usr/share/pve-manager/js/pvesan.js` | One `<script>` line in `index.html.tpl`; an Ext `override` of `PVE.panel.Config` adds the datacenter panel below Datacenter → Storage and the node panel to the node's Disks group; the datacenter tables ask every online node in parallel (`GET /nodes/{node}/san/...`) and merge the answers in the browser |
+| GUI | `/usr/share/pve-manager/js/pvesan.js` | One `<script>` line in `index.html.tpl`; an Ext `override` of `PVE.panel.Config` adds the datacenter panel below Datacenter → Storage and the node panel to the node's Disks group; the datacenter tables ask every online node in parallel (`GET /nodes/{node}/fcsan/...`) and merge the answers in the browser |
 | Integration | `/usr/share/pve-fcsan/pvesan-integrate` | Run by `postinst`, re-run by a dpkg trigger when pve-manager replaces either file |
 | Health timer | `pvesan-monitor.timer`, `pvesan-alert-*.txt.hbs` | `pvesan monitor-run` every 5 minutes on every node; alerts through `PVE::Notify` |
 | Boot sync | `pvesan-sync.service` | `pvesan sync` after `pve-cluster` and `multipathd`, before `pvestatd` and guests |
@@ -110,7 +110,7 @@ Every cluster operation follows the same pattern:
 3. Apply that state on every node.
 4. Make the single LVM metadata change on the coordinating node, under the lock.
 
-The fan-out (`PVE::SAN::Cluster::on_nodes`) calls `pvesh <verb> /nodes/<n>/san/<step>` for each node, the local one included, so every node runs the same code. It collects every node's failure before it aborts, so one task log shows all problems.
+The fan-out (`PVE::SAN::Cluster::on_nodes`) calls `pvesh <verb> /nodes/<n>/fcsan/<step>` for each node, the local one included, so every node runs the same code. It collects every node's failure before it aborts, so one task log shows all problems.
 
 **Rescan (`Ops::rescan`).** Snapshot the SAN paths; optionally issue a LIP per port and wait for `Online`; write `- - -` to each FC/iSCSI host's `scan`; write `1` to each known path's `rescan` to re-read capacity; `udevadm settle`; delete paths of detached WWIDs; `multipathd resize map` for maps whose paths grew; return the difference.
 
@@ -290,7 +290,7 @@ pmxcfs aborts code holding a lock for more than 60 s, so every slow step (node f
 - Open-volume gate: `vg-deactivate` refuses while any LV is open.
 - Rollback: a failed create removes the VG/PVs it made; a failed provision deletes the new array volume.
 - Typed confirmation for Delete and Detach in the GUI.
-- Integration guard: the line in `Nodes.pm` loads pve-fcsan inside an `eval`, so a pve-fcsan that fails to load disables only `/nodes/{node}/san` (with a warning in the journal), never the rest of the API. `pvesan-integrate` runs `perl -c` on the patched `Nodes.pm` and reverts if it fails. The GUI override catches its own errors, so a broken `pvesan.js` loses only the SAN panel.
+- Integration guard: the line in `Nodes.pm` loads pve-fcsan inside an `eval`, so a pve-fcsan that fails to load disables only `/nodes/{node}/fcsan` (with a warning in the journal), never the rest of the API. `pvesan-integrate` runs `perl -c` on the patched `Nodes.pm` and reverts if it fails. The GUI override catches its own errors, so a broken `pvesan.js` loses only the SAN panel.
 - Uninstall guard: `prerm` refuses while `fcsan` storages exist.
 
 **Permissions.** API calls are `protected` (handled by pvedaemon as root) and `proxyto => 'node'`. Reads need `Sys.Audit` on the node; node-local changes `Sys.Modify` on the node; anything cluster-wide or array-related `Sys.Modify` on `/` and `Datastore.Allocate` on `/storage`. Those privileges allow root-level storage changes on every node, the same as Proxmox VE's own storage management.
@@ -344,7 +344,7 @@ The view is cached in `monitor.json` with its time; the API serves the cache whe
 
 **Layers.** `Util`, `Sysfs`, `Multipath` (parsing/rendering) and `LVM` (parsing) are pure Perl and read sysfs through `PVESAN_SYSFS_ROOT`, so a fixture tree replaces `/sys`. `Inventory`, `Ops`, `Config` and `Cluster` add Proxmox VE and command execution; `Datastore` and `Provision` compose them; `API2::SAN` exposes them; the CLI and GUI sit only on the API.
 
-**Tests** (`make test`, 1370 checks):
+**Tests** (`make test`, 1386 checks):
 
 | File | Covers |
 | --- | --- |

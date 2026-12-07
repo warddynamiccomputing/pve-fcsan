@@ -1,6 +1,6 @@
 package PVE::API2::SAN;
 
-# REST API: /nodes/{node}/san
+# REST API: /nodes/{node}/fcsan
 #
 # Read calls and the node-local steps (rescan, sync, refresh, detach-local,
 # vg-deactivate) run synchronously on the addressed node. Cluster-wide
