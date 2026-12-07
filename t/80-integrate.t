@@ -19,7 +19,12 @@ package PVE::API2::Nodes::Nodeinfo;
 use strict;
 use warnings;
 our @REGISTERED;
-sub register_method { my ($class, $info) = @_; push @REGISTERED, $info->{path}; }
+sub register_method {
+    my ($class, $info) = @_;
+    die "duplicate method definition
+" if grep { $_ eq $info->{path} } @REGISTERED;
+    push @REGISTERED, $info->{path};
+}
 __PACKAGE__->register_method({
     subclass => "PVE::API2::Disks",
     path => 'disks',
@@ -86,7 +91,7 @@ like(read_file($index), qr/pvemanagerlib\.js.*\n.*pvesan\.js/, 'GUI script follo
 
 ($rc, $out) = load_nodes();
 is($rc, 0, 'Nodes.pm loads with a working pve-fcsan') or diag($out);
-like($out, qr/^disks,san,other$/m, 'san registered between disks and other');
+like($out, qr/^disks,fcsan,other$/m, 'fcsan registered between disks and other');
 
 ($rc, $out) = integrate('apply');
 like($out, qr/Nodes\.pm: already integrated/, 'second apply changes nothing');
@@ -94,12 +99,13 @@ like($out, qr/Nodes\.pm: already integrated/, 'second apply changes nothing');
 is($rc, 0, 'status exits 0');
 like($out, qr/Nodes\.pm: integrated\n/, 'status: Nodes.pm integrated');
 like($out, qr/PVE::API2::SAN: loads/, 'status: API module loads');
+like($out, qr/fcsan: registered/, 'status: API registered');
 
 # a broken pve-fcsan must not take the rest of the API down
 fake_san(1);
 ($rc, $out) = load_nodes();
 is($rc, 0, 'Nodes.pm still loads with a broken pve-fcsan') or diag($out);
-like($out, qr/^disks,other$/m, 'other subclasses still registered, san skipped');
+like($out, qr/^disks,other$/m, 'other subclasses still registered, fcsan skipped');
 like($out, qr/pve-fcsan: SAN API disabled - Can't locate PVE\/Missing\.pm/, 'warning names the cause');
 
 ($rc, $out) = integrate('status');
@@ -118,6 +124,44 @@ like($out, qr/older pve-fcsan/, 'status spots the old line');
 like($out, qr/Nodes\.pm: updated/, 'apply replaces the old line');
 is(marked_lines($nodes), 1, 'still one marked line');
 unlike(read_file($nodes), qr/^use PVE::API2::SAN/m, 'old unguarded line gone');
+
+# 1.8.1 registered 'san', which PVE 9.3 uses for its own SAN API
+my $LINE_181 = 'eval { require PVE::API2::SAN; __PACKAGE__->register_method({ subclass => "PVE::API2::SAN", path => \'san\' }); 1 }'
+    . ' or warn "pve-fcsan: SAN API disabled - $@"; # pvesan-integration' . "\n";
+
+# Nodes.pm with $path registered before our line, and optionally a line of ours
+sub nodes_with {
+    my ($path, $line) = @_;
+    my $content = $NODES;
+    my $native = "__PACKAGE__->register_method({ subclass => \"PVE::API2::SAN::Node\", path => '$path' });\n";
+    $content =~ s/^(__PACKAGE__)/$native$1/m if $path;
+    $content =~ s/(path => 'disks',\n\}\);\n)/$1$line/ if $line;
+    return $content;
+}
+
+write_file($nodes, nodes_with('san', $LINE_181));
+($rc, $out) = integrate('status');
+is($rc, 1, 'status exits 1 for the 1.8.1 line on PVE 9.3');
+like($out, qr/fcsan: NOT registered/, 'status reports the missing API');
+($rc, $out) = integrate('apply');
+is($rc, 0, 'apply succeeds on PVE 9.3') or diag($out);
+like($out, qr/Nodes\.pm: updated/, 'apply replaces the 1.8.1 line');
+($rc, $out) = load_nodes();
+like($out, qr/^san,disks,fcsan,other$/m, 'native san and our fcsan both registered');
+
+write_file($nodes, nodes_with('', $LINE_181));
+($rc, $out) = integrate('status');
+is($rc, 1, 'the 1.8.1 line does not count as fcsan on older PVE either');
+
+# fcsan taken by something else: reported, the rest keeps working
+write_file($nodes, nodes_with('fcsan'));
+($rc, $out) = integrate('apply');
+is($rc, 1, 'apply exits 1 when the path is taken');
+like($out, qr/duplicate method definition/, 'shows the cause');
+like($out, qr/fcsan is not registered.*rest of the Proxmox VE API is not affected/s, 'and the effect');
+($rc, $out) = integrate('status');
+is($rc, 1, 'status exits 1 when the path is taken');
+like($out, qr/Nodes\.pm: integrated\n.*fcsan: NOT registered/s, 'integrated but not registered');
 
 # a Nodes.pm without the anchor is left alone
 write_file($nodes, "package PVE::API2::Nodes::Nodeinfo;\n1;\n");

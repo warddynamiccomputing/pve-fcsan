@@ -223,7 +223,7 @@ Ext.define('PVE.san.Utils', {
 	return `<i class="fa ${cls}"></i> ${active} / ${total}`;
     },
 
-    // GET /nodes/<node>/san/<path> on every online node in parallel.
+    // GET /nodes/<node>/fcsan/<path> on every online node in parallel.
     // done(results, missing): results [{ node, data }], missing [{ node, reason }].
     fromEveryNode: function(path, waitTarget, done) {
 	let finish = function(results, missing) {
@@ -251,7 +251,7 @@ Ext.define('PVE.san.Utils', {
 		// (API2Request runs 'callback' before success/failure, so count here)
 		let one = () => { if (--pending === 0) { finish(results, missing); } };
 		online.forEach(n => Proxmox.Utils.API2Request({
-		    url: `/nodes/${encodeURIComponent(n.node)}/san/${path}`,
+		    url: `/nodes/${encodeURIComponent(n.node)}/fcsan/${path}`,
 		    method: 'GET',
 		    success: r => { results.push({ node: n.node, data: r.result.data }); one(); },
 		    failure: r => { missing.push({ node: n.node, reason: r.htmlStatus }); one(); },
@@ -349,7 +349,7 @@ Ext.define('PVE.san.DeviceSelector', {
     initComponent: function() {
 	let me = this;
 	me.store = Ext.create('Ext.data.Store', {
-	    proxy: { type: 'proxmox', url: `/api2/json/nodes/${me.nodename}/san/devices?unused=1` },
+	    proxy: { type: 'proxmox', url: `/api2/json/nodes/${me.nodename}/fcsan/devices?unused=1` },
 	    sorters: 'name',
 	    autoLoad: true,
 	});
@@ -372,7 +372,7 @@ Ext.define('PVE.san.DatastoreCreate', {
 
     initComponent: function() {
 	let me = this;
-	me.url = `/nodes/${me.nodename}/san/datastores`;
+	me.url = `/nodes/${me.nodename}/fcsan/datastores`;
 
 	let selector = Ext.create('PVE.san.DeviceSelector', { nodename: me.nodename });
 
@@ -415,7 +415,7 @@ Ext.define('PVE.san.DatastoreExtend', {
 
     initComponent: function() {
 	let me = this;
-	me.url = `/nodes/${me.nodename}/san/datastores/${me.storage}/extend`;
+	me.url = `/nodes/${me.nodename}/fcsan/datastores/${me.storage}/extend`;
 
 	let selector = Ext.create('PVE.san.DeviceSelector', { nodename: me.nodename, disabled: true });
 
@@ -468,7 +468,7 @@ Ext.define('PVE.san.DatastoreArrayGrow', {
     initComponent: function() {
 	let me = this;
 	let current = Math.ceil((me.record.size || 0) / (1024 * 1024 * 1024));
-	me.url = `/nodes/${me.nodename}/san/datastores/${me.record.storage}/array-grow`;
+	me.url = `/nodes/${me.nodename}/fcsan/datastores/${me.record.storage}/array-grow`;
 	me.items = [{
 	    xtype: 'inputpanel',
 	    items: [
@@ -521,7 +521,7 @@ Ext.define('PVE.san.DatastoreDelete', {
 		if (me.down('#destroyData').getValue()) { q.push('destroy-data=1'); }
 		if (rec.array && me.down('#deleteVolume').getValue()) { q.push('delete-volume=1'); }
 		PVE.san.Utils.runTask({
-		    url: `/nodes/${me.nodename}/san/datastores/${rec.storage}?${q.join('&')}`,
+		    url: `/nodes/${me.nodename}/fcsan/datastores/${rec.storage}?${q.join('&')}`,
 		    method: 'DELETE',
 		    done: me.done,
 		});
@@ -542,7 +542,7 @@ Ext.define('PVE.san.DatastoreRename', {
 
     initComponent: function() {
 	let me = this;
-	me.url = `/nodes/${me.nodename}/san/datastores/${me.storage}/rename`;
+	me.url = `/nodes/${me.nodename}/fcsan/datastores/${me.storage}/rename`;
 	me.items = [{
 	    xtype: 'inputpanel',
 	    onGetValues: values => PVE.san.Utils.joinValues(values),
@@ -569,7 +569,7 @@ Ext.define('PVE.san.NodesWindow', {
 
     initComponent: function() {
 	let me = this;
-	me.url = `/nodes/${me.nodename}/san/datastores/${me.storage}/${me.action}`;
+	me.url = `/nodes/${me.nodename}/fcsan/datastores/${me.storage}/${me.action}`;
 	me.subject = me.action === 'unmount' ? gettext('Unmount datastore') : gettext('Mount datastore');
 	me.items = [{
 	    xtype: 'inputpanel',
@@ -599,7 +599,7 @@ Ext.define('PVE.san.DeviceEdit', {
     initComponent: function() {
 	let me = this;
 	let rec = me.record.data;
-	me.url = `/nodes/${me.nodename}/san/devices/${rec.wwid}`;
+	me.url = `/nodes/${me.nodename}/fcsan/devices/${rec.wwid}`;
 	me.items = [{
 	    xtype: 'inputpanel',
 	    onGetValues: function(values) {
@@ -651,7 +651,7 @@ Ext.define('PVE.san.BaseGrid', {
 	    throw "no node name specified";
 	}
 	me.store = Ext.create('Ext.data.Store', {
-	    proxy: { type: 'proxmox', url: `/api2/json/nodes/${me.nodename}/san/${me.sanPath}` },
+	    proxy: { type: 'proxmox', url: `/api2/json/nodes/${me.nodename}/fcsan/${me.sanPath}` },
 	    sorters: me.sanSorters || [],
 	});
 	me.tbar = (me.tbar || []).concat(['->', {
@@ -669,7 +669,7 @@ Ext.define('PVE.san.BaseGrid', {
     },
 
     url: function(suffix) {
-	return `/nodes/${this.nodename}/san/${suffix}`;
+	return `/nodes/${this.nodename}/fcsan/${suffix}`;
     },
 });
 
@@ -859,7 +859,7 @@ Ext.define('PVE.san.DeviceGrid', {
 		boxLabel: gettext('Show local disks'),
 		listeners: {
 		    change: function(cb, value) {
-			me.store.getProxy().setUrl(`/api2/json/nodes/${me.nodename}/san/devices${value ? '?all=1' : ''}`);
+			me.store.getProxy().setUrl(`/api2/json/nodes/${me.nodename}/fcsan/devices${value ? '?all=1' : ''}`);
 			me.reload();
 		    },
 		},
@@ -983,7 +983,7 @@ Ext.define('PVE.san.DatastoreGrid', {
 		xtype: 'proxmoxButton', text: gettext('VMs'), selModel: sm, disabled: true,
 		handler: () => Ext.create('PVE.san.ListWindow', {
 		    title: Ext.String.format(gettext('Guests on {0}'), Ext.htmlEncode(rec().storage)),
-		    url: `/nodes/${me.nodename}/san/datastores/${rec().storage}/guests`,
+		    url: `/nodes/${me.nodename}/fcsan/datastores/${rec().storage}/guests`,
 		    autoShow: true,
 		    emptyText: gettext('No guest has disks on this datastore.'),
 		    columns: PVE.san.Utils.safeColumns([
@@ -1109,7 +1109,7 @@ Ext.define('PVE.san.ArrayView', {
     load: function(refresh) {
 	let me = this;
 	Proxmox.Utils.API2Request({
-	    url: `/nodes/${me.nodename}/san/datastores/${me.storage}/array-view`,
+	    url: `/nodes/${me.nodename}/fcsan/datastores/${me.storage}/array-view`,
 	    method: 'GET',
 	    params: { refresh },
 	    waitMsgTarget: me,
@@ -1166,7 +1166,7 @@ Ext.define('PVE.san.HealthGrid', {
 	let me = this;
 	me.store = Ext.create('Ext.data.Store', { fields: ['text'] });
 	let api = (url, method, cb) => Proxmox.Utils.API2Request({
-	    url: `/nodes/${me.nodename}/san/${url}`,
+	    url: `/nodes/${me.nodename}/fcsan/${url}`,
 	    method,
 	    waitMsgTarget: me,
 	    success: cb,
@@ -1184,7 +1184,7 @@ Ext.define('PVE.san.HealthGrid', {
 		handler: () => api('monitor-settings', 'GET', response => Ext.Msg.prompt(gettext('Pool alert threshold'),
 		    gettext('Alert when an array pool is fuller than (%):'),
 		    (btn, value) => btn === 'ok' && Proxmox.Utils.API2Request({
-			url: `/nodes/${me.nodename}/san/monitor-settings`,
+			url: `/nodes/${me.nodename}/fcsan/monitor-settings`,
 			method: 'PUT',
 			params: { 'pool-threshold': value },
 			failure: r => Ext.Msg.alert(gettext('Error'), r.htmlStatus),
@@ -1244,7 +1244,7 @@ Ext.define('PVE.san.ArrayEdit', {
 	let me = this;
 	me.isCreate = !me.arrayId;
 	me.method = me.isCreate ? 'POST' : 'PUT';
-	me.url = `/nodes/${me.nodename}/san/arrays` + (me.isCreate ? '' : `/${me.arrayId}`);
+	me.url = `/nodes/${me.nodename}/fcsan/arrays` + (me.isCreate ? '' : `/${me.arrayId}`);
 	let rec = me.record || {};
 
 	// a new array: offer to zone it once the window has closed
@@ -1265,7 +1265,7 @@ Ext.define('PVE.san.ArrayEdit', {
 		return;
 	    }
 	    Proxmox.Utils.API2Request({
-		url: `/nodes/${me.nodename}/san/array-probe`,
+		url: `/nodes/${me.nodename}/fcsan/array-probe`,
 		method: 'POST',
 		params: { address, port, type },
 		waitMsgTarget: me,
@@ -1420,7 +1420,7 @@ Ext.define('PVE.san.ArrayStatus', {
 
 	let load = function() {
 	    Proxmox.Utils.API2Request({
-		url: `/nodes/${me.nodename}/san/arrays/${me.arrayId}/status`,
+		url: `/nodes/${me.nodename}/fcsan/arrays/${me.arrayId}/status`,
 		method: 'GET',
 		waitMsgTarget: me,
 		success: function(response) {
@@ -1454,7 +1454,7 @@ Ext.define('PVE.san.ArrayStatus', {
 	    {
 		text: gettext('Register cluster on array'),
 		handler: () => PVE.san.Utils.runTask({
-		    url: `/nodes/${me.nodename}/san/arrays/${me.arrayId}/register-cluster`,
+		    url: `/nodes/${me.nodename}/fcsan/arrays/${me.arrayId}/register-cluster`,
 		    done: load,
 		}),
 	    },
@@ -1464,7 +1464,7 @@ Ext.define('PVE.san.ArrayStatus', {
 		disabled: true,
 		tooltip: gettext("Log every node in to the array's iSCSI target portals"),
 		handler: () => PVE.san.Utils.runTask({
-		    url: `/nodes/${me.nodename}/san/arrays/${me.arrayId}/iscsi-login`,
+		    url: `/nodes/${me.nodename}/fcsan/arrays/${me.arrayId}/iscsi-login`,
 		    done: load,
 		}),
 	    },
@@ -1488,7 +1488,7 @@ Ext.define('PVE.san.VolStorageAdd', {
 	let me = this;
 	let pools = Ext.create('Ext.data.Store', { fields: ['name', 'free'] });
 	Proxmox.Utils.API2Request({
-	    url: `/nodes/${me.nodename}/san/arrays/${me.arrayId}/pools`,
+	    url: `/nodes/${me.nodename}/fcsan/arrays/${me.arrayId}/pools`,
 	    method: 'GET',
 	    success: response => pools.loadData(response.result.data),
 	    failure: response => Ext.Msg.alert(gettext('Error'), response.htmlStatus),
@@ -1530,7 +1530,7 @@ Ext.define('PVE.san.Provision', {
 
     initComponent: function() {
 	let me = this;
-	me.url = `/nodes/${me.nodename}/san/arrays/${me.arrayId || 'none'}/provision`;
+	me.url = `/nodes/${me.nodename}/fcsan/arrays/${me.arrayId || 'none'}/provision`;
 
 	let pools = Ext.create('Ext.data.Store', {
 	    fields: ['name', 'free', 'capacity', {
@@ -1539,10 +1539,10 @@ Ext.define('PVE.san.Provision', {
 	    }],
 	});
 	let loadPools = function(arrayId) {
-	    me.url = `/nodes/${me.nodename}/san/arrays/${arrayId}/provision`;
+	    me.url = `/nodes/${me.nodename}/fcsan/arrays/${arrayId}/provision`;
 	    pools.removeAll();
 	    Proxmox.Utils.API2Request({
-		url: `/nodes/${me.nodename}/san/arrays/${arrayId}/pools`,
+		url: `/nodes/${me.nodename}/fcsan/arrays/${arrayId}/pools`,
 		method: 'GET',
 		success: response => pools.loadData(response.result.data),
 		failure: response => Ext.Msg.alert(gettext('Error'), response.htmlStatus),
@@ -1571,7 +1571,7 @@ Ext.define('PVE.san.Provision', {
 		    value: me.arrayId,
 		    store: {
 			autoLoad: true,
-			proxy: { type: 'proxmox', url: `/api2/json/nodes/${me.nodename}/san/arrays` },
+			proxy: { type: 'proxmox', url: `/api2/json/nodes/${me.nodename}/fcsan/arrays` },
 		    },
 		    listeners: { change: (f, v) => v && loadPools(v) },
 		},
@@ -1676,7 +1676,7 @@ Ext.define('PVE.san.ArrayGrid', {
 		    let arrayId = rec().array;
 		    let win = Ext.create('PVE.san.ListWindow', {
 			title: Ext.String.format(gettext('Hosts on array {0}'), Ext.htmlEncode(arrayId)),
-			url: `/nodes/${me.nodename}/san/arrays/${arrayId}/hosts`,
+			url: `/nodes/${me.nodename}/fcsan/arrays/${arrayId}/hosts`,
 			columns: PVE.san.Utils.safeColumns([
 			    { header: gettext('Host'), dataIndex: 'host', width: 160 },
 			    { header: gettext('Host cluster'), dataIndex: 'hostcluster', width: 130 },
@@ -1761,7 +1761,7 @@ Ext.define('PVE.san.FabricEdit', {
 	let me = this;
 	me.isCreate = !me.fabricId;
 	me.method = me.isCreate ? 'POST' : 'PUT';
-	me.url = `/nodes/${me.nodename}/san/fabrics` + (me.isCreate ? '' : `/${me.fabricId}`);
+	me.url = `/nodes/${me.nodename}/fcsan/fabrics` + (me.isCreate ? '' : `/${me.fabricId}`);
 	let rec = me.record || {};
 
 	let probe = function() {
@@ -1772,7 +1772,7 @@ Ext.define('PVE.san.FabricEdit', {
 		return;
 	    }
 	    Proxmox.Utils.API2Request({
-		url: `/nodes/${me.nodename}/san/fabric-probe`,
+		url: `/nodes/${me.nodename}/fcsan/fabric-probe`,
 		method: 'POST',
 		params: { address, port: form.findField('port').getValue() || 443 },
 		waitMsgTarget: me,
@@ -1960,7 +1960,7 @@ Ext.define('PVE.san.ZoningPlan', {
 
     initComponent: function() {
 	let me = this;
-	let base = `/nodes/${me.nodename}/san/arrays/${me.arrayId}`;
+	let base = `/nodes/${me.nodename}/fcsan/arrays/${me.arrayId}`;
 	me.title = Ext.String.format(gettext('Automatic zoning: array {0} and the cluster'), Ext.htmlEncode(me.arrayId));
 	let store = Ext.create('Ext.data.Store', {
 	    fields: ['fabric', 'zoneset', 'action', 'node', 'initiator', 'zone', 'targets'],
@@ -2050,7 +2050,7 @@ Ext.define('PVE.san.ZoningPlan', {
 // After an array is added: if switches are configured, offer to zone it.
 PVE.san.Utils.offerZoning = function(nodename, arrayId) {
     Proxmox.Utils.API2Request({
-	url: `/nodes/${nodename}/san/fabrics`,
+	url: `/nodes/${nodename}/fcsan/fabrics`,
 	method: 'GET',
 	success: function(response) {
 	    if (!(response.result.data || []).length) {
@@ -2074,7 +2074,7 @@ Ext.define('PVE.san.ScheduleEdit', {
 
     initComponent: function() {
 	let me = this;
-	me.url = `/nodes/${me.nodename}/san/datastores/${me.storage}/schedule`;
+	me.url = `/nodes/${me.nodename}/fcsan/datastores/${me.storage}/schedule`;
 	me.method = 'PUT';
 	me.items = [{
 	    xtype: 'inputpanel',
@@ -2124,7 +2124,7 @@ Ext.define('PVE.san.RestoreVM', {
 
     initComponent: function() {
 	let me = this;
-	me.url = `/nodes/${me.nodename}/san/datastores/${me.storage}/restore-vm`;
+	me.url = `/nodes/${me.nodename}/fcsan/datastores/${me.storage}/restore-vm`;
 	me.method = 'POST';
 	me.items = [{
 	    xtype: 'inputpanel',
@@ -2166,7 +2166,7 @@ Ext.define('PVE.san.SnapshotGrid', {
 	me.store = Ext.create('Ext.data.Store', { sorters: [{ property: 'created', direction: 'DESC' }] });
 	let storage = () => me.down('#dsSelect').getValue();
 	let rec = () => sm.getSelection()[0].data;
-	let base = suffix => `/nodes/${me.nodename}/san/datastores/${storage()}/${suffix}`;
+	let base = suffix => `/nodes/${me.nodename}/fcsan/datastores/${storage()}/${suffix}`;
 	let reload = () => me.reload();
 
 	me.tbar = [
@@ -2181,7 +2181,7 @@ Ext.define('PVE.san.SnapshotGrid', {
 		displayField: 'storage',
 		valueField: 'storage',
 		store: Ext.create('Ext.data.Store', {
-		    proxy: { type: 'proxmox', url: `/api2/json/nodes/${me.nodename}/san/datastores` },
+		    proxy: { type: 'proxmox', url: `/api2/json/nodes/${me.nodename}/fcsan/datastores` },
 		    filters: [r => !!r.data.array && !r.data.copy_of],
 		    autoLoad: true,
 		}),
@@ -2249,7 +2249,7 @@ Ext.define('PVE.san.SnapshotGrid', {
 	    return;
 	}
 	Proxmox.Utils.API2Request({
-	    url: `/nodes/${me.nodename}/san/datastores/${storage}/snapshots`,
+	    url: `/nodes/${me.nodename}/fcsan/datastores/${storage}/snapshots`,
 	    method: 'GET',
 	    success: response => me.store.loadData(response.result.data),
 	    failure: response => {
@@ -2270,7 +2270,7 @@ Ext.define('PVE.san.ReplicationEnable', {
 
     initComponent: function() {
 	let me = this;
-	me.url = `/nodes/${me.nodename}/san/datastores/${me.storage}/replication`;
+	me.url = `/nodes/${me.nodename}/fcsan/datastores/${me.storage}/replication`;
 	me.method = 'POST';
 	me.items = [{
 	    xtype: 'inputpanel',
@@ -2287,7 +2287,7 @@ Ext.define('PVE.san.ReplicationEnable', {
 		    displayField: 'name',
 		    valueField: 'name',
 		    store: Ext.create('Ext.data.Store', {
-			proxy: { type: 'proxmox', url: `/api2/json/nodes/${me.nodename}/san/arrays/${me.array}/replication-partners` },
+			proxy: { type: 'proxmox', url: `/api2/json/nodes/${me.nodename}/fcsan/arrays/${me.array}/replication-partners` },
 			autoLoad: true,
 		    }),
 		},
@@ -2315,18 +2315,18 @@ Ext.define('PVE.san.ReplicationPanel', {
 	let e = Ext.htmlEncode;
 	let ds = () => me.down('#dsSelect').getSelection();
 	let storage = () => me.down('#dsSelect').getValue();
-	let base = suffix => `/nodes/${me.nodename}/san/datastores/${storage()}/${suffix}`;
+	let base = suffix => `/nodes/${me.nodename}/fcsan/datastores/${storage()}/${suffix}`;
 	let reload = () => me.loadStatus();
 
 	let repSm = Ext.create('Ext.selection.RowModel', {});
 	let rep = () => repSm.getSelection()[0].data;
 	let arr = () => me.down('#arraySelect').getValue();
-	let repBase = suffix => `/nodes/${me.nodename}/san/arrays/${arr()}/replicas/${encodeURIComponent(rep().replica)}/${suffix}`;
+	let repBase = suffix => `/nodes/${me.nodename}/fcsan/arrays/${arr()}/replicas/${encodeURIComponent(rep().replica)}/${suffix}`;
 	let repStore = Ext.create('Ext.data.Store', { sorters: 'replica' });
 	let loadReplicas = () => {
 	    if (!arr()) { repStore.removeAll(); return; }
 	    Proxmox.Utils.API2Request({
-		url: `/nodes/${me.nodename}/san/arrays/${arr()}/replicas`,
+		url: `/nodes/${me.nodename}/fcsan/arrays/${arr()}/replicas`,
 		method: 'GET',
 		success: response => repStore.loadData(response.result.data),
 		failure: response => { repStore.removeAll(); Ext.Msg.alert(gettext('Error'), response.htmlStatus); },
@@ -2376,7 +2376,7 @@ Ext.define('PVE.san.ReplicationPanel', {
 			displayField: 'storage',
 			valueField: 'storage',
 			store: Ext.create('Ext.data.Store', {
-			    proxy: { type: 'proxmox', url: `/api2/json/nodes/${me.nodename}/san/datastores` },
+			    proxy: { type: 'proxmox', url: `/api2/json/nodes/${me.nodename}/fcsan/datastores` },
 			    filters: [r => !!r.data.array && !r.data.copy_of && r.data.dr !== 'test'],
 			    autoLoad: true,
 			}),
@@ -2447,7 +2447,7 @@ Ext.define('PVE.san.ReplicationPanel', {
 			displayField: 'array',
 			valueField: 'array',
 			store: Ext.create('Ext.data.Store', {
-			    proxy: { type: 'proxmox', url: `/api2/json/nodes/${me.nodename}/san/arrays` },
+			    proxy: { type: 'proxmox', url: `/api2/json/nodes/${me.nodename}/fcsan/arrays` },
 			    autoLoad: true,
 			}),
 			listeners: { change: loadReplicas },
@@ -2482,7 +2482,7 @@ Ext.define('PVE.san.ReplicationPanel', {
 	let e = Ext.htmlEncode;
 	let ts = v => (v ? Proxmox.Utils.render_timestamp(v) : '-');
 	Proxmox.Utils.API2Request({
-	    url: `/nodes/${me.nodename}/san/datastores/${storage}/replication`,
+	    url: `/nodes/${me.nodename}/fcsan/datastores/${storage}/replication`,
 	    method: 'GET',
 	    waitMsgTarget: panel,
 	    success: function(response) {
@@ -2662,7 +2662,7 @@ Ext.define('PVE.san.DcPanel', {
 		    iconCls: 'fa fa-sitemap',
 		    handler: function() {
 			let grid = this.up('grid');
-			PVE.san.Utils.runTask({ url: `/nodes/${nodename}/san/rescan-all`, done: () => grid.reload() });
+			PVE.san.Utils.runTask({ url: `/nodes/${nodename}/fcsan/rescan-all`, done: () => grid.reload() });
 		    },
 		}],
 	    },

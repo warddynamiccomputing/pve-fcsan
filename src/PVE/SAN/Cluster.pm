@@ -54,11 +54,17 @@ sub call {
     my ($node, $method, $path, $params) = @_;
 
     my $verb = $VERB->{$method} // die "bad method $method\n";
-    my @cmd = ('pvesh', $verb, "/nodes/$node/san/$path", '--output-format', 'json');
+    my @cmd = ('pvesh', $verb, "/nodes/$node/fcsan/$path", '--output-format', 'json');
     for my $k (sort keys %{$params // {}}) {
         push @cmd, "--$k", $params->{$k};
     }
-    my $out = run_cmd(\@cmd, timeout => 300);
+    my $out = eval { run_cmd(\@cmd, timeout => 300) };
+    if (my $err = $@) {
+        # before 1.8.2 the API was /nodes/{node}/san
+        $err .= "$node may run an older pve-fcsan or lack the API integration;"
+            . " check 'pvesan-integrate status' there\n" if $err =~ /No '\w+' handler defined|not implemented/;
+        die $err;
+    }
     return undef if !defined($out) || $out !~ /\S/;
     return JSON::PP->new->allow_nonref->decode($out);
 }

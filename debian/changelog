@@ -1,3 +1,13 @@
+pve-fcsan (1.8.2) trixie; urgency=medium
+
+  * Move the API from /nodes/{node}/san to /nodes/{node}/fcsan: PVE 9.3 uses
+    the old path for its own SAN API, which disabled the pve-fcsan API, GUI
+    panel and cluster-wide operations (GitHub issue 30). Upgrade all nodes
+    together and update scripts that call the old path.
+  * pvesan-integrate status/apply check that the API is really registered.
+
+ -- pve-fcsan maintainers <maintainers@example.invalid>  Mon, 07 Dec 2026 12:00:00 +0000
+
 pve-fcsan (1.8.1) trixie; urgency=medium
 
   * Releases now come with a SHA256SUMS file and a signed build-provenance

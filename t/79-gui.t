@@ -40,7 +40,7 @@ sub class_body {
     # every per-node path the datacenter view fans out to is a GET endpoint of the API
     my @paths = ($dc =~ /sanPath: '([\w-]+)'/g, 'devices');
     for my $p (@paths) {
-        like($api, qr/path => '\Q$p\E',\s*method => 'GET'/, "GET /nodes/{node}/san/$p exists");
+        like($api, qr/path => '\Q$p\E',\s*method => 'GET'/, "GET /nodes/{node}/fcsan/$p exists");
     }
 }
 

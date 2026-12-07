@@ -1,7 +1,7 @@
 #!/usr/bin/perl
 
 # Hook pve-fcsan into pve-manager:
-#  - register PVE::API2::SAN as /nodes/{node}/san in PVE/API2/Nodes.pm
+#  - register PVE::API2::SAN as /nodes/{node}/fcsan in PVE/API2/Nodes.pm
 #  - load pvesan.js in the web GUI's index.html.tpl
 #
 # pve-manager has no plugin hooks for either, so both files get one marked
@@ -9,9 +9,11 @@
 # them, and 'apply' replaces a marked line from an older pve-fcsan.
 #
 # The API line loads PVE::API2::SAN inside an eval: if pve-fcsan ever fails
-# to load, only /nodes/{node}/san is missing (with a warning in the
+# to load, only /nodes/{node}/fcsan is missing (with a warning in the
 # pveproxy/pvedaemon journal); the rest of the API keeps working. The edited
 # Nodes.pm is compile-checked and rolled back if it does not compile.
+#
+# The path is not 'san': PVE 9.3 and later register their own SAN API there.
 #
 # usage: pvesan-integrate apply|remove|status
 #
@@ -27,7 +29,7 @@ my $NODES_PM = "$ROOT/usr/share/perl5/PVE/API2/Nodes.pm";
 my $INDEX_TPL = "$ROOT/usr/share/pve-manager/index.html.tpl";
 my $MARK = 'pvesan-integration';
 
-my $API_LINE = 'eval { require PVE::API2::SAN; __PACKAGE__->register_method({ subclass => "PVE::API2::SAN", path => \'san\' }); 1 }'
+my $API_LINE = 'eval { require PVE::API2::SAN; __PACKAGE__->register_method({ subclass => "PVE::API2::SAN", path => \'fcsan\' }); 1 }'
     . ' or warn "pve-fcsan: SAN API disabled - $@";'
     . " # $MARK\n";
 my $JS_LINE = "    <script type=\"text/javascript\" src=\"/pve2/js/pvesan.js?ver=[% version %]\"></script> <!-- $MARK -->\n";
@@ -102,6 +104,15 @@ sub api_module_loads {
     return system($^X, '-e', 'require PVE::API2::SAN') == 0;
 }
 
+# Load Nodes.pm the way pveproxy will and check that our line registered the
+# API. The line's own warning (e.g. path already in use) goes to stderr.
+sub api_registered {
+    return 0 if status_file($NODES_PM, $API_LINE) ne 'integrated';
+    my $code = 'my $bad; local $SIG{__WARN__} = sub { $bad = 1 if $_[0] =~ /^pve-fcsan:/; warn @_ };'
+        . ' require PVE::API2::Nodes; exit(!$bad && $INC{q{PVE/API2/SAN.pm}} ? 0 : 1)';
+    return system($^X, "-I$ROOT/usr/share/perl5", '-e', $code) == 0;
+}
+
 sub remove_file {
     my ($file) = @_;
     return "not present" if ! -f $file;
@@ -136,6 +147,10 @@ if ($cmd eq 'apply') {
         warn "pvesan-integrate: PVE::API2::SAN does not load (see above); the SAN API and"
             . " panel stay disabled, the rest of the Proxmox VE API is not affected\n";
         $failed = 1;
+    } elsif (!api_registered()) {
+        warn "pvesan-integrate: /nodes/{node}/fcsan is not registered (see above); the SAN API and"
+            . " panel stay disabled, the rest of the Proxmox VE API is not affected\n";
+        $failed = 1;
     }
     exit($failed);
 } elsif ($cmd eq 'remove') {
@@ -145,7 +160,9 @@ if ($cmd eq 'apply') {
     print "$INDEX_TPL: " . status_file($INDEX_TPL, $JS_LINE) . "\n";
     my $loads = api_module_loads();
     print "PVE::API2::SAN: " . ($loads ? "loads" : "FAILS to load - SAN API disabled") . "\n";
-    exit($loads ? 0 : 1);
+    my $registered = $loads && api_registered();
+    print "/nodes/{node}/fcsan: " . ($registered ? "registered" : "NOT registered - SAN API disabled") . "\n";
+    exit($registered ? 0 : 1);
 } else {
     die "usage: $0 apply|remove|status\n";
 }
