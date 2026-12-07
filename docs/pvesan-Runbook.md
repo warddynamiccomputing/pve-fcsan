@@ -1,10 +1,10 @@
 # pve-fcsan Runbook
 
-Version 1.8.1
+Version 1.8.2
 
 ## Purpose and scope
 
-`pvesan` (Debian package `pve-fcsan`) gives Proxmox VE the SAN storage workflow vCenter has: list HBAs, rescan, manage LUNs and paths, and create, grow, rename, mount, unmount, reclaim and delete shared datastores on Fibre Channel LUNs. With an array driver it also creates and maps the volume on the array. You can use it from the web GUI (**Datacenter → Storage → SAN / Fibre Channel**, and per node under **Node → Disks**), from the `pvesan` CLI, or through the REST API under `/nodes/{node}/san`.
+`pvesan` (Debian package `pve-fcsan`) gives Proxmox VE the SAN storage workflow vCenter has: list HBAs, rescan, manage LUNs and paths, and create, grow, rename, mount, unmount, reclaim and delete shared datastores on Fibre Channel LUNs. With an array driver it also creates and maps the volume on the array. You can use it from the web GUI (**Datacenter → Storage → SAN / Fibre Channel**, and per node under **Node → Disks**), from the `pvesan` CLI, or through the REST API under `/nodes/{node}/fcsan`.
 
 A pvesan *datastore* is a shared thick LVM volume group on one or more multipathed LUNs. It is registered in `/etc/pve/storage.cfg` as storage type `fcsan`, a subclass of Proxmox's built-in LVM plugin, so live migration and HA work the same way they do on shared LVM. iSCSI LUNs also show up in the device lists and work the same way, but FC is the main target.
 
@@ -112,7 +112,7 @@ make deb
 **Install** on each node, one at a time:
 
 ```bash
-apt install ./pve-fcsan_1.8.1_all.deb
+apt install ./pve-fcsan_1.8.2_all.deb
 /usr/share/pve-fcsan/pvesan-integrate status
 pvesan adapters
 ```
@@ -135,7 +135,9 @@ Installing does four things:
 /usr/share/pve-fcsan/pvesan-integrate status
 ```
 
-If it says `integrated by an older pve-fcsan`, run `/usr/share/pve-fcsan/pvesan-integrate apply`. If it says `NOT integrated`, run `/usr/share/pve-fcsan/pvesan-integrate apply` and read the reason it prints. If it says `PVE::API2::SAN: FAILS to load`, the error above it names the cause; `journalctl -u pveproxy` shows the same warning. The storage plugin and existing datastores keep working without the integration; only the GUI panel and the `/san` API go away until it is fixed.
+If it says `integrated by an older pve-fcsan`, run `/usr/share/pve-fcsan/pvesan-integrate apply`. If it says `NOT integrated`, run `/usr/share/pve-fcsan/pvesan-integrate apply` and read the reason it prints. If it says `PVE::API2::SAN: FAILS to load`, the error above it names the cause; `journalctl -u pveproxy` shows the same warning. If it says `/nodes/{node}/fcsan: NOT registered`, the line above it says why. The storage plugin and existing datastores keep working without the integration; only the GUI panel and the `/nodes/{node}/fcsan` API go away until it is fixed.
+
+**Upgrading from 1.8.1 or older.** The API moved from `/nodes/{node}/san` to `/nodes/{node}/fcsan`, because Proxmox VE 9.3 uses `/san` for its own SAN view. Upgrade pve-fcsan on every node before running cluster-wide operations (nodes with the old and new path can't reach each other's API), reload the browser with Ctrl+F5, and change any script of your own that calls the old path.
 
 **Uninstall.** Package removal is blocked while `fcsan` storages exist, because Proxmox VE would otherwise drop them and guests would fail to start. Convert each one to plain LVM first; the data and the VG stay as they are.
 
@@ -667,7 +669,7 @@ The built-in values are from multipath-tools' hardware table and change between 
 
 Each `pvesan` command calls the API method in the same row, so `pvesan help <command>` and the API viewer show the same parameters. List commands accept `--output-format json|yaml|text`. Cluster tasks exit non-zero when they fail.
 
-| CLI | REST (under `/nodes/{node}/san`) | Scope | Key options |
+| CLI | REST (under `/nodes/{node}/fcsan`) | Scope | Key options |
 | --- | --- | --- | --- |
 | `pvesan adapters` | `GET adapters` | node | |
 | `pvesan remote-ports` | `GET remote-ports` | node | |
